@@ -1,0 +1,5 @@
+file(READ "${FONT_FILE}" font_hex HEX)
+string(REGEX REPLACE "(..)" "0x\\1," font_bytes "${font_hex}")
+string(REPEAT "0x..," 16 font_line)
+string(REGEX REPLACE "(${font_line})" "\\1\n" font_bytes "${font_bytes}")
+file(WRITE "${OUTPUT_FILE}" "static const unsigned char sdl_graphs_font[] = {\n${font_bytes}\n};\n")

@@ -1,9 +1,10 @@
 #include "sdl_graphs.h"
+#include <SDL3/SDL_main.h>
 #include <math.h>
 #include <stdio.h>
 
 int main(int argc, char* argv[]) {
-    if (!SDL_Init(SDL_INIT_VIDEO) || TTF_Init() < 0) return -1;
+    if (!SDL_Init(SDL_INIT_VIDEO) || !TTF_Init()) return -1;
 
     Figure* fig = subplots("3D Spiral Demo", 800, 600, 1);
     

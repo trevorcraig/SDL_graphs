@@ -28,32 +28,55 @@ A lightweight, C-based graphing library for **SDL3**, designed to bring the simp
 
 
 
-## 🛠 Build Instructions
+## Build from source
 
-### Prerequisites
-* [SDL3](https://github.com/libsdl-org/SDL)
-* [SDL3_ttf](https://github.com/libsdl-org/SDL_ttf)
-* [SDL3_image](https://github.com/libsdl-org/SDL_image)
-* CMake 3.10+
-* A C compiler (GCC, Clang, or MSVC)
+Install CMake 3.24 or newer, a C/C++ toolchain, and Git. The first configure needs internet access. CMake fetches and builds SDL 3.4.12 and SDL_ttf 3.2.2 with FreeType. On Linux, install the platform development packages needed by SDL for your desktop's windowing backend. [SDL Linux build dependencies](https://github.com/libsdl-org/SDL/blob/release-3.4.12/docs/README-linux.md)
 
-### Compiling
-Since this library relies on local paths for SDL3, use the following CMake commands to point to your library installations:
-For me it was
-cmake -B build -DSDL3_DIR="D:/libs/SDL3-3.4.0/x86_64-w64-mingw32" -DSDL3_TTF_DIR="D:/libs/SDL3_ttf-3.2.2/x86_64-w64-mingw32" -DSDL3_IMAGE_DIR="D:/libs/SDL3_image-3.4.0/x86_64-w64-mingw32"
-
-cmake --build build
-
-```bash
-# 1. Configure the build
-cmake -B build \
-  -DSDL3_DIR="C:/Path/To/SDL3" \
-  -DSDL3_TTF_DIR="C:/Path/To/SDL3_ttf"\
-  -DSDL3_IMAGE_DIR="C:/Path/To/SDL3_image"
-
-# 2. Build the project
-cmake --build build
+```sh
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
+cmake --build build-release --config Release --parallel
 ```
+
+If you use MinGW on Windows, add `-G "MinGW Makefiles"` to the configure command. Run `demo_simple` from the build directory or its `Release` subdirectory, depending on the generator. The default font is embedded. You can still override it with a `PTC55F.ttf` file in the working directory.
+
+Use `-DSDL_GRAPHS_BUILD_EXAMPLES=OFF` for a library-only build. If you already have SDL development packages, configure with `-DSDL_GRAPHS_USE_SYSTEM_SDL=ON`. This uses CMake's `find_package` to locate SDL 3.4.0 or newer and SDL_ttf 3.2.2 or newer. Pass their install prefixes through `CMAKE_PREFIX_PATH` if needed. Shared SDL packages require their runtime libraries when you run an application.
+
+The bundled text renderer uses FreeType. Applications that need HarfBuzz shaping or SVG emoji can use a system SDL_ttf build with those features enabled.
+
+## Use the library in a CMake project
+
+Extract a binary release ZIP that matches your operating system, architecture, and compiler ABI, or install your own build to a prefix.
+
+```sh
+cmake --install build-release --config Release --prefix ./sdl-graphs-sdk
+```
+
+Link the installed CMake target in your project's `CMakeLists.txt`.
+
+```cmake
+find_package(sdl_graphs 0.1 CONFIG REQUIRED)
+add_executable(my_plot main.c)
+target_link_libraries(my_plot PRIVATE sdl_graphs::sdl_graphs)
+```
+
+```sh
+cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/sdl-graphs-sdk
+cmake --build build --config Release
+```
+
+When using a source checkout via `add_subdirectory`, use the same target and omit the `find_package` call. Examples are off by default when included as a subproject.
+
+## Build a release ZIP
+
+Use the default bundled build in Release configuration, then run CPack.
+
+```sh
+cpack --config build-release/CPackConfig.cmake -C Release -B build-release
+```
+
+The ZIP includes the static libraries, headers, CMake package files, licenses, and any enabled demos. The bundled package and demos need no separate SDL installation or font file. Applications still use the operating system's graphics and runtime libraries. Keep the supplied license notices with redistributed builds.
+
+Portions of the bundled build are copyright © 2023 The FreeType Project (www.freetype.org). All rights reserved.
 
 ## 📚 Function Reference
 
@@ -64,7 +87,7 @@ Functions for initializing the window context and ensuring the plot remains resp
 | :--- | :--- |
 | `subplots(title, w, h, num_axes)` | Initializes a `Figure` with a resizable SDL window, renderer, and specify number of `Axes`. |
 | `update_layout(fig, w, h)` | Recalculates margins and axes sizes. Call this whenever an `SDL_EVENT_WINDOW_RESIZED` event occurs. |
-| `show(fig)` | nters the main event loop. Automatically manages the Toolbar window if fig->toolbar is assigned. Handles window closing and resource cleanup. |
+| `show(fig)` | Enters the main event loop, manages an attached toolbar, and destroys the figure when the window closes. |
 
 
 
@@ -125,19 +148,33 @@ These functions handle the heavy lifting of the rendering pipeline.
 
 ### Quick Start Example
 ```c
-// Create a 800x600 window
-Figure* fig = subplots("Live Telemetry", 800, 600,1);
+#include "sdl_graphs.h"
+#include <SDL3/SDL_main.h>
 
-// Customize the look
-set_xlabel(fig->axes, "Time (s)");
-set_ylabel(fig->axes, "Voltage (V)");
-set_grid(fig->axes, true);
+int main(int argc, char *argv[]) {
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        return 1;
+    }
+    if (!TTF_Init()) {
+        SDL_Quit();
+        return 1;
+    }
 
-// Plot data (x_vals and y_vals are float arrays)
-plot(fig->axes, x_vals, y_vals, 500, (SDL_Color){0, 255, 0, 255});
-set_label(fig->axes, 0, "Battery A");
+    Figure *fig = subplots("Live Telemetry", 800, 600, 1);
+    if (fig) {
+        float time[] = {0, 1, 2, 3};
+        float voltage[] = {3.2f, 3.4f, 3.3f, 3.5f};
+        set_xlabel(fig->axes, "Time (s)");
+        set_ylabel(fig->axes, "Voltage (V)");
+        set_grid(fig->axes, true);
+        plot(fig->axes, time, voltage, 4, (SDL_Color){50, 150, 255, 255});
+        show(fig);
+    }
 
-show(fig);
+    TTF_Quit();
+    SDL_Quit();
+    return 0;
+}
 ```
 
 

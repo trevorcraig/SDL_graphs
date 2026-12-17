@@ -1,10 +1,10 @@
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
-#include <SDL3_image/SDL_image.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include "sdl_graphs.h"
 #include "sdl_toolbar.h"
+#include "sdl_graphs_font.h"
 #include <math.h>
 
 /**
@@ -25,16 +25,18 @@ Figure* subplots(const char* title, int width, int height, int num_axes) {
     Figure* fig = malloc(sizeof(Figure));
     if (!fig) return NULL;
     fig->window = SDL_CreateWindow(title, width, height, SDL_WINDOW_RESIZABLE);
-    // Left this for future look back in case nothing connects
-    // printf("Available renderer drivers:\n");
-    // for (int i = 0; i < SDL_GetNumRenderDrivers(); i++) {
-    //     printf("%d. %s\n", i + 1, SDL_GetRenderDriver(i));
-    // }
-    // fig->renderer = SDL_CreateRenderer(fig->window, "direct3d12"); //was NULL orginally but direct3d11 which has an issue
-    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "direct3d12"); //direct3d11 has an issue that causes ocassional crashes
-    fig->renderer = SDL_CreateRenderer(fig->window, NULL); //opengl is the best option
+#ifdef _WIN32
+    SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "direct3d12,opengl,software", SDL_HINT_DEFAULT);
+#endif
+    fig->renderer = SDL_CreateRenderer(fig->window, NULL);
     SDL_SetRenderDrawBlendMode(fig->renderer, SDL_BLENDMODE_BLEND); // Ensure it to be true
     fig->font = TTF_OpenFont("PTC55F.ttf", 16);
+    if (!fig->font) {
+        SDL_IOStream* font_stream = SDL_IOFromConstMem(sdl_graphs_font, sizeof(sdl_graphs_font));
+        if (font_stream) {
+            fig->font = TTF_OpenFontIO(font_stream, true, 16);
+        }
+    }
     fig->toolbar = NULL;
     fig->axes_count = num_axes;
     fig->axes = malloc(sizeof(Axes) * num_axes);
@@ -684,6 +686,9 @@ void destroy_figure(Figure* fig) {
     }
 
     // 4. Clean up SDL Resources
+    if (fig->font) {
+        TTF_CloseFont(fig->font);
+    }
     if (fig->renderer) {
         SDL_DestroyRenderer(fig->renderer);
     }
@@ -902,12 +907,11 @@ void show(Figure* fig) {
  * * This function performs a screen capture of the main figure window by:
  * 1. Reading the pixel data directly from the GPU renderer's current viewport.
  * 2. Converting that data into an intermediate SDL_Surface.
- * 3. Utilizing SDL_image's PNG export functionality to write the file to disk.
+ * 3. Writing the surface to disk with SDL.
  * * @param fig Pointer to the Figure instance whose content should be saved.
  * @param filename The destination path and name of the file (e.g., "output.png").
  * * @note This operation is performed on the current back buffer. For best results, 
  * ensure the figure has been fully rendered before calling this function.
- * @warning This function requires the SDL_image library to be initialized.
  */
 void save_figure_as_png(Figure* fig, const char* filename) {
     // 1. Grab the pixels from the renderer into a surface
@@ -915,8 +919,7 @@ void save_figure_as_png(Figure* fig, const char* filename) {
     SDL_Surface* surface = SDL_RenderReadPixels(fig->renderer, NULL);
     
     if (surface) {
-        // 2. Save using SDL_image's PNG function
-        if (IMG_SavePNG(surface, filename)) {
+        if (SDL_SavePNG(surface, filename)) {
             printf("Graph saved successfully to %s\n", filename);
         } else {
             fprintf(stderr, "Failed to save PNG: %s\n", SDL_GetError());

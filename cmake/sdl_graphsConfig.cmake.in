@@ -1,0 +1,15 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+if(@SDL_GRAPHS_USE_SYSTEM_SDL@)
+    find_dependency(SDL3 3.4.0 CONFIG)
+    find_dependency(SDL3_ttf 3.2.2 CONFIG)
+else()
+    set(_sdl_graphs_prefix "${PACKAGE_PREFIX_DIR}")
+    find_dependency(SDL3 3.4.0 CONFIG COMPONENTS SDL3-static PATHS "${_sdl_graphs_prefix}" NO_DEFAULT_PATH)
+    find_dependency(SDL3_ttf 3.2.2 CONFIG COMPONENTS SDL3_ttf-static PATHS "${_sdl_graphs_prefix}" NO_DEFAULT_PATH)
+    unset(_sdl_graphs_prefix)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/sdl_graphsTargets.cmake")
+check_required_components(sdl_graphs)
