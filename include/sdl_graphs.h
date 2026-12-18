@@ -71,9 +71,13 @@ typedef struct {
     void* toolbar;
 } Figure;
 
+typedef void (*GraphUpdateCallback)(Figure* fig, void* context);
+
 Figure* subplots(const char* title, int width, int height,int num_axes);
 void plot(Axes* ax, float* x, float* y, int count, SDL_Color color);
 void scatter(Axes* ax, float* x, float* y, int count, SDL_Color color, float size);
+/* Replace a 2D series' borrowed data and rescale its axes. Pass count = 0 to clear it. */
+bool update_series_data(Axes* ax, int series_idx, float* x, float* y, int count);
 void render_axes(SDL_Renderer* renderer, TTF_Font* font, Axes* ax);
 void draw_text(SDL_Renderer* renderer, TTF_Font* font, const char* text, float x, float y, bool right_align, SDL_Color color);
 void update_layout(Figure* fig, int window_w, int window_h);
@@ -90,6 +94,8 @@ void set_ylabel(Axes* ax, const char* label);
 void set_title(Axes* ax, const char* title);
 void destroy_figure(Figure* fig);
 void show(Figure* fig);
+/* Call update on the SDL main thread before each frame. The loop owns and destroys fig. */
+void show_live(Figure* fig, GraphUpdateCallback update, void* context);
 void save_figure_as_png(Figure* fig, const char* filename);
 void plot3D(Axes* ax, float* x, float* y, float* z, int count, SDL_Color color);
 void set_projection(Axes* ax, ProjectionType proj);

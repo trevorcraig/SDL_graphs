@@ -2,6 +2,7 @@
 #include <SDL3_ttf/SDL_ttf.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <float.h>
 #include "sdl_graphs.h"
 #include "sdl_toolbar.h"
 #include "sdl_graphs_font.h"
@@ -54,8 +55,8 @@ Figure* subplots(const char* title, int width, int height, int num_axes) {
         fig->axes[i].projection = PROJECTION_2D;
         
         // Corrected indexing here:
-        fig->axes[i].x_min = 1e38f;  fig->axes[i].x_max = -1e38f; 
-        fig->axes[i].y_min = 1e38f;  fig->axes[i].y_max = -1e38f;
+        fig->axes[i].x_min = FLT_MAX;  fig->axes[i].x_max = -FLT_MAX;
+        fig->axes[i].y_min = FLT_MAX;  fig->axes[i].y_max = -FLT_MAX;
         fig->axes[i].phi = 0.0f;
         fig->axes[i].theta = 0.0f;
         fig->axes[i].zoom = 1.0f;
@@ -64,6 +65,17 @@ Figure* subplots(const char* title, int width, int height, int num_axes) {
 
     update_layout(fig, width, height); 
     return fig;
+}
+
+static void expand_2d_bounds(Axes* ax, const Series* series) {
+    for (int i = 0; i < series->count; i++) {
+        float x = series->x[i];
+        float y = series->y[i];
+        if (x < ax->x_min) ax->x_min = x;
+        if (x > ax->x_max) ax->x_max = x;
+        if (y < ax->y_min) ax->y_min = y;
+        if (y > ax->y_max) ax->y_max = y;
+    }
 }
 
 /**
@@ -95,13 +107,29 @@ void plot(Axes* ax, float* x, float* y, int count, SDL_Color color) {
     ax->line_count++;
     strncpy(newLine->label, "Series", 32);
 
-    // Update data limits (Auto-scaling)
-    for(int i = 0; i < count; i++) {
-        if (x[i] < ax->x_min) ax->x_min = x[i];
-        if (x[i] > ax->x_max) ax->x_max = x[i];
-        if (y[i] < ax->y_min) ax->y_min = y[i];
-        if (y[i] > ax->y_max) ax->y_max = y[i];
+    expand_2d_bounds(ax, newLine);
+}
+
+bool update_series_data(Axes* ax, int series_idx, float* x, float* y, int count) {
+    if (!ax || ax->projection != PROJECTION_2D ||
+        series_idx < 0 || series_idx >= ax->line_count ||
+        count < 0 || (count > 0 && (!x || !y))) {
+        return false;
     }
+
+    Series* series = &ax->lines[series_idx];
+    series->x = x;
+    series->y = y;
+    series->count = count;
+
+    ax->x_min = FLT_MAX;
+    ax->x_max = -FLT_MAX;
+    ax->y_min = FLT_MAX;
+    ax->y_max = -FLT_MAX;
+    for (int i = 0; i < ax->line_count; i++) {
+        expand_2d_bounds(ax, &ax->lines[i]);
+    }
+    return true;
 }
 
 /**
@@ -205,8 +233,12 @@ void render_axes_2d(SDL_Renderer* renderer, TTF_Font* font, Axes* ax) {
 
     // --- STEP 2: CALCULATE SCALING ---
     // Apply 10% padding so data doesn't touch the box edges
-    float x_data_diff = ax->x_max - ax->x_min;
-    float y_data_diff = ax->y_max - ax->y_min;
+    bool has_x_bounds = ax->x_min <= ax->x_max;
+    bool has_y_bounds = ax->y_min <= ax->y_max;
+    float x_min = has_x_bounds ? ax->x_min : 0.0f;
+    float y_min = has_y_bounds ? ax->y_min : 0.0f;
+    float x_data_diff = has_x_bounds ? ax->x_max - x_min : 1.0f;
+    float y_data_diff = has_y_bounds ? ax->y_max - y_min : 1.0f;
     float x_range = (x_data_diff > 0) ? x_data_diff * 1.1f : 1.0f;
     float y_range = (y_data_diff > 0) ? y_data_diff * 1.1f : 1.0f;
 
@@ -217,7 +249,7 @@ void render_axes_2d(SDL_Renderer* renderer, TTF_Font* font, Axes* ax) {
         // Y Axis
         float y_pos = (draw_y + draw_h) - (ratio * draw_h);
         // float y_val = y_start_val + (ratio * y_range);
-        float y_val = ax->y_min + (ratio * y_data_diff); 
+        float y_val = y_min + (ratio * y_data_diff);
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderLine(renderer, draw_x - tick_size, y_pos, draw_x, y_pos);
         
@@ -229,7 +261,7 @@ void render_axes_2d(SDL_Renderer* renderer, TTF_Font* font, Axes* ax) {
         // X Axis
         float x_pos = draw_x + (ratio * draw_w);
         // float x_val = x_start_val + (ratio * x_range);
-        float x_val = ax->x_min + (ratio * x_data_diff);
+        float x_val = x_min + (ratio * x_data_diff);
         SDL_RenderLine(renderer, x_pos, draw_y + draw_h, x_pos, draw_y + draw_h + tick_size);
         
         char x_label[16];
@@ -250,13 +282,13 @@ void render_axes_2d(SDL_Renderer* renderer, TTF_Font* font, Axes* ax) {
         
         for (int i = 0; i < s->count; i++) {
             // Map data to pixels
-            float px = draw_x + ((s->x[i] - ax->x_min) / x_range) * draw_w;
-            float py = (draw_y + draw_h) - ((s->y[i] - ax->y_min) / y_range) * draw_h;
+            float px = draw_x + ((s->x[i] - x_min) / x_range) * draw_w;
+            float py = (draw_y + draw_h) - ((s->y[i] - y_min) / y_range) * draw_h;
 
             if (s->type == PLOT_LINE && i < s->count - 1) {
                 // Existing line drawing logic...
-                float px2 = draw_x + ((s->x[i+1] - ax->x_min) / x_range) * draw_w;
-                float py2 = (draw_y + draw_h) - ((s->y[i+1] - ax->y_min) / y_range) * draw_h;
+                float px2 = draw_x + ((s->x[i+1] - x_min) / x_range) * draw_w;
+                float py2 = (draw_y + draw_h) - ((s->y[i+1] - y_min) / y_range) * draw_h;
 
                 if (s->style == STYLE_SOLID) {
                     RenderThickLine(renderer, px, py, px2, py2, s->thickness);
@@ -817,13 +849,15 @@ void set_title(Axes* ax, const char* title) {
  * - Background clearing and rendering of all subplots.
  * - Automatic memory cleanup via destroy_figure() upon closing.
  * * @param fig Pointer to the Figure to be displayed.
- * * @note This function is BLOCKING. It will not return until the user closes 
- * the window. For real-time data updates, do not use this function; 
- * instead, implement your own loop and call render_axes() manually.
+ * * @note For live updates, use show_live() with an update callback.
  * * @warning Because this function calls destroy_figure() internally, the 'fig' 
  * pointer will be invalid after this function returns.
  */
 void show(Figure* fig) {
+    show_live(fig, NULL, NULL);
+}
+
+void show_live(Figure* fig, GraphUpdateCallback update, void* context) {
     if (!fig) return;
 
     bool running = true;
@@ -880,6 +914,9 @@ void show(Figure* fig) {
                 }
             }
         }
+
+        if (!running) break;
+        if (update) update(fig, context);
 
         // --- RENDER GRAPH WINDOW ---
         SDL_SetRenderDrawColor(fig->renderer, 255, 255, 255, 255);

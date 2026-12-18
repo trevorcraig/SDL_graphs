@@ -78,6 +78,16 @@ The ZIP includes the static libraries, headers, CMake package files, licenses, a
 
 Portions of the bundled build are copyright © 2023 The FreeType Project (www.freetype.org). All rights reserved.
 
+## Live 2D plots
+
+Run `demo_live` to see a generated signal sampled about every 100 ms. The example keeps the latest 100 samples, so the plot scrolls as older samples drop out. [Live example](examples/live.c)
+
+1. Register a series once with `plot()` or `scatter()`. You can start with zero samples.
+2. Call `show_live(fig, update, context)`. The callback has the signature `void update(Figure* fig, void* context)` and runs on the SDL main thread before each redraw. Keep it short so the window stays responsive.
+3. When data changes, call `update_series_data(ax, series_idx, x, y, count)` from the callback. It replaces the points in an existing 2D series, preserves its style and label, and recalculates the axes bounds across all series in that subplot. Pass a count of zero to clear the series. The function returns `false` for invalid arguments.
+
+The caller owns the arrays and must keep them valid while the series references them. Like `show()`, `show_live()` blocks and destroys the figure when its window closes.
+
 ## 📚 Function Reference
 
 ### Figure & Layout Management
