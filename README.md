@@ -88,6 +88,10 @@ Run `demo_live` to see a generated signal sampled about every 100 ms. The exampl
 
 The caller owns the arrays and must keep them valid while the series references them. Like `show()`, `show_live()` blocks and destroys the figure when its window closes.
 
+## Equation slider
+
+Run `demo_equation_slider` and drag **Coefficient a** in the **Graph Controls** window. The slider moves `a` from 0.5 to 3.0 in `y = sin(a * x)`. The example uses `show_live()` to read the slider and calls `update_series_data()` when the coefficient changes. [Equation slider example](examples/equation_slider.c)
+
 ## 📚 Function Reference
 
 ### Figure & Layout Management

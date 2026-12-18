@@ -32,6 +32,7 @@ Toolbar* create_toolbar(Figure* target) {
     tb->thickness_slider.handle = (SDL_FRect){25, 260, 15, 30};
     tb->thickness_slider.is_dragging = false;
     tb->thickness_slider.value = 0.0f;
+    tb->parameter_slider_label = NULL;
     tb->active_axes_idx = 0;
     tb->active_line_idx = 0;
 
@@ -150,7 +151,8 @@ void render_toolbar(Toolbar* tb, TTF_Font* font) {
 
     // 2. Render Slider Label
     // Centered horizontally in the toolbar (approx x=125)
-    draw_text(tb->renderer, font, "Line Thickness", 125, 240, false, black);
+    const char* slider_label = tb->parameter_slider_label ? tb->parameter_slider_label : "Line Thickness";
+    draw_text(tb->renderer, font, slider_label, 125, 240, false, black);
 
     // 3. Render Slider Track & Handle
     SDL_SetRenderDrawColor(tb->renderer, 180, 180, 180, 255);
@@ -317,8 +319,10 @@ void handle_toolbar_events(Toolbar* tb, SDL_Event* event) {
             s->handle.x = mx - (s->handle.w / 2.0f);
             s->value = (mx - s->track.x) / s->track.w;
             
-            float new_thickness = 1.0f + (s->value * 9.0f);
-            current_ax->lines[tb->active_line_idx].thickness = new_thickness;
+            if (!tb->parameter_slider_label) {
+                float new_thickness = 1.0f + (s->value * 9.0f);
+                current_ax->lines[tb->active_line_idx].thickness = new_thickness;
+            }
         }
     }
 

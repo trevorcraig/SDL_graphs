@@ -34,6 +34,8 @@ typedef struct {
     GraphButton prev_line_btn;
     GraphButton prev_ax_btn;
     GraphButton next_ax_btn;
+    /* Supply a label to use the slider value for an application parameter. */
+    const char* parameter_slider_label;
 } Toolbar;
 
 // Initializes and opens the small control window
